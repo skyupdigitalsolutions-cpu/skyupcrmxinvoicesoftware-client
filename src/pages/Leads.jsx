@@ -412,6 +412,8 @@ export default function Leads() {
     setSearchParams(params, { replace: true });
   };
   const [sales, setSales] = useState([]);
+  // Everyone a lead can be assigned to: active sales users AND admins.
+  const [assignees, setAssignees] = useState([]);
   const [form, setForm] = useState(null);
   const [convert, setConvert] = useState(null);
   const [items, setItems] = useState([blankItem()]);
@@ -454,7 +456,10 @@ export default function Leads() {
 
   useEffect(() => {
     if (isAdmin) userApi.list()
-      .then((u) => setSales(u.filter((x) => x.role === 'sales' && x.active)))
+      .then((u) => {
+        setSales(u.filter((x) => x.role === 'sales' && x.active));
+        setAssignees(u.filter((x) => (x.role === 'sales' || x.role === 'admin') && x.active));
+      })
       .catch(() => {});
   }, [isAdmin]);
 
@@ -1127,7 +1132,7 @@ export default function Leads() {
         lead={form}
         isAdmin={isAdmin}
         currentUser={user}
-        sales={sales}
+        sales={assignees}
         onClose={() => setForm(null)}
         onSaved={refetch}
         onOpenExisting={(lid) => { setForm(null); navigate(`/leads/${lid}`, { state: { from: location.pathname + location.search } }); }}
@@ -1575,11 +1580,15 @@ export function LeadFormModal({ open, lead, isAdmin, currentUser, sales, onClose
                         owner: undefined, which the server ignores, so the old owner stayed. */}
                     <option value={String(currentUser.id)}>Me ({currentUser.name})</option>
                     {isEdit && lead?.owner && String(lead.owner?._id || lead.owner) !== String(currentUser.id)
-                      && !sales.some((s) => String(s.id) === String(lead.owner?._id || lead.owner)) && (
+                      && !sales.some((s) => String(s.id || s._id) === String(lead.owner?._id || lead.owner)) && (
                       <option value={String(lead.owner?._id || lead.owner)}>{lead.ownerName || 'Current owner'}</option>
                     )}
-                    {sales.filter((s) => String(s.id) !== String(currentUser.id))
-                      .map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
+                    {sales.filter((s) => String(s.id || s._id) !== String(currentUser.id))
+                      .map((s) => (
+                        <option key={s.id || s._id} value={String(s.id || s._id)}>
+                          {s.name}{s.role === 'admin' ? ' (Admin)' : ''}
+                        </option>
+                      ))}
                   </Select>
                 </FieldRow>
               )}
