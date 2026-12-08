@@ -1439,7 +1439,9 @@ export function LeadFormModal({ open, lead, isAdmin, currentUser, sales, onClose
     interest: lead?.interest || '', remark: lead?.remark || '',
     delivery: lead?.delivery || '',
     stage: isEdit ? STATUS_TO_STAGE(lead.status) : 'Lead',
-    owner: lead?.owner || '',
+    // Pre-select the lead's CURRENT owner when editing (or me when creating),
+    // so the dropdown never silently shows "Me" for a lead someone else owns.
+    owner: String(lead?.owner?._id || lead?.owner || currentUser?.id || ''),
     followUpAt: toLocalInput(lead?.followUpAt),
   };
 
@@ -1569,8 +1571,15 @@ export function LeadFormModal({ open, lead, isAdmin, currentUser, sales, onClose
               {isAdmin && (
                 <FieldRow label="Assign to" name="owner">
                   <Select name="owner" value={values.owner} onChange={handleChange}>
-                    <option value="">Me ({currentUser.name})</option>
-                    {sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    {/* "Me" must carry a real user id — an empty value was sent as
+                        owner: undefined, which the server ignores, so the old owner stayed. */}
+                    <option value={String(currentUser.id)}>Me ({currentUser.name})</option>
+                    {isEdit && lead?.owner && String(lead.owner?._id || lead.owner) !== String(currentUser.id)
+                      && !sales.some((s) => String(s.id) === String(lead.owner?._id || lead.owner)) && (
+                      <option value={String(lead.owner?._id || lead.owner)}>{lead.ownerName || 'Current owner'}</option>
+                    )}
+                    {sales.filter((s) => String(s.id) !== String(currentUser.id))
+                      .map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
                   </Select>
                 </FieldRow>
               )}
