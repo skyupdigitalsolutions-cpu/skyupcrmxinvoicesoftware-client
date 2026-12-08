@@ -107,6 +107,8 @@ export default function Reports() {
   };
 
   const [employees, setEmployees] = useState([]);
+  const [assignees, setAssignees] = useState([]); // sales + admins, for "Assign to"
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [sourceFilter, setSourceFilter] = useState('All');
@@ -117,7 +119,10 @@ export default function Reports() {
 
   useEffect(() => {
     if (isAdmin) userApi.list()
-      .then((u) => setEmployees(u.filter((x) => x.role === 'sales' && x.active)))
+      .then((u) => {
+        setEmployees(u.filter((x) => x.role === 'sales' && x.active));
+        setAssignees(u.filter((x) => (x.role === 'sales' || x.role === 'admin') && x.active));
+      })
       .catch(() => {});
   }, [isAdmin]);
 
@@ -574,7 +579,7 @@ export default function Reports() {
           lead={editLead}
           isAdmin={isAdmin}
           currentUser={user}
-          sales={employees}
+          sales={assignees}
           onClose={() => setEditLead(null)}
           onSaved={() => { setEditLead(null); refetchLeads(); }}
           onOpenExisting={() => setEditLead(null)}
