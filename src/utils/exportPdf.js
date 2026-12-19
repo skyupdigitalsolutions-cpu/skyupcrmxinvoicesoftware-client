@@ -49,8 +49,11 @@ async function ensureJsPDF() {
  * @param {Object}   [opts.meta]    - Optional key/value lines under the title (e.g. filters, totals)
  * @param {string}   [opts.filename]- Override filename (without extension)
  * @param {('p'|'l')} [opts.orientation]
+ * @param {string}   [opts.detailColumn] - Name of a long-text column (e.g. 'Notes') to print as a
+ *                   full-width line under each row instead of as a squeezed column.
+ * @param {Object}   [opts.columnStyles] - autoTable columnStyles, keyed by index of the PRINTED columns
  */
-export async function exportTablePdf({ title, columns, rows, meta = {}, filename, orientation = 'l' }) {
+export async function exportTablePdf({ title, columns, rows, meta = {}, filename, orientation = 'l', detailColumn, columnStyles }) {
   const JsPDF = await ensureJsPDF();
   const doc = new JsPDF({ orientation, unit: 'pt', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
@@ -94,14 +97,48 @@ export async function exportTablePdf({ title, columns, rows, meta = {}, filename
   const metaBottom = metaTop + (metaLines.length - 1) * metaLineH;
   const startY = Math.max(70, metaBottom + 16);
 
+  // A long free-text column (e.g. Notes) can't share one A4 row with 15 other
+  // columns: autoTable shrinks it to ~1 character wide and every lead runs over
+  // several pages. When `detailColumn` is given, drop it from the grid and print
+  // it as a full-width line directly under its row instead.
+  let head = columns;
+  let body = rows;
+  const groupOf = []; // body row index -> source row index (for shared shading)
+  const di = detailColumn ? columns.indexOf(detailColumn) : -1;
+  if (di >= 0) {
+    head = columns.filter((_, i) => i !== di);
+    body = [];
+    rows.forEach((r, ri) => {
+      body.push(r.filter((_, i) => i !== di));
+      groupOf.push(ri);
+      const detail = r[di] == null ? '' : String(r[di]).trim();
+      if (detail && detail !== '\u2014' && detail !== '-') {
+        body.push([{
+          content: `${detailColumn}: ${detail}`,
+          colSpan: head.length,
+          styles: { fontSize: 7.5, textColor: [70, 70, 70], cellPadding: { top: 1, right: 4, bottom: 5, left: 12 } },
+        }]);
+        groupOf.push(ri);
+      }
+    });
+  }
+
   doc.autoTable({
-    head: [columns],
-    body: rows,
+    head: [head],
+    body,
     startY,
     theme: 'striped',
     styles: { fontSize: 8.5, cellPadding: 4, overflow: 'linebreak' },
     headStyles: { fillColor: [22, 33, 62], textColor: 255, fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [248, 250, 252] },
+    ...(columnStyles ? { columnStyles } : {}),
+    // Keep a row and its detail line the same shade so they read as one record.
+    ...(di >= 0 ? {
+      didParseCell: (d) => {
+        if (d.section !== 'body') return;
+        d.cell.styles.fillColor = groupOf[d.row.index] % 2 ? [248, 250, 252] : [255, 255, 255];
+      },
+    } : {}),
     margin: { left: 40, right: 40 },
     didDrawPage: (d) => {
       const page = doc.internal.getNumberOfPages();
