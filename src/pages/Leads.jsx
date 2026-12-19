@@ -624,7 +624,7 @@ export default function Leads() {
   const exportPdf = async () => {
     setExporting(true);
     try {
-      await exportTablePdf(buildExport(await fetchNotesById()));
+      await exportTablePdf({ ...buildExport(await fetchNotesById()), detailColumn: 'Notes' });
     } catch (e) { show(e.message || 'Export failed. Check your connection.', 'error'); }
     finally { setExporting(false); }
   };
